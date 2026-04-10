@@ -1,0 +1,18 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+
+# uv
+.uv/
+uv.lock
+
+# Docker
+*.log
+
+# macOS
+.DS_Store
