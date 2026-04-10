@@ -1,132 +1,140 @@
 # TeleClaude
 
-Control multiple Claude CLI sessions running inside tmux via a Telegram bot.
+Control multiple [Claude CLI](https://claude.ai/download) sessions running inside tmux — from your phone via Telegram.
+
+> **What it does:** You send a message on Telegram, TeleClaude opens a new tmux pane in any folder you specify, launches `claude`, and sends your task as the opening prompt. You can check output, send `continue`, or kill sessions — all remotely.
+
+---
+
+## Requirements
+
+| Requirement | Notes |
+|---|---|
+| macOS | Tested on macOS; tmux required |
+| [tmux](https://github.com/tmux/tmux) | `brew install tmux` |
+| [Claude CLI](https://claude.ai/download) | Must be available as `claude` on your PATH |
+| [uv](https://github.com/astral-sh/uv) | Python package manager — `brew install uv` |
+| Telegram bot token | Free — create one with @BotFather (see below) |
+| Your Telegram user ID | Get it from [@userinfobot](https://t.me/userinfobot) |
+
+---
+
+## Step 1 — Create a Telegram Bot
+
+1. Open Telegram and message **[@BotFather](https://t.me/BotFather)**.
+2. Send `/newbot` and follow the prompts:
+   - **Name**: anything you like (e.g. `TeleClaude`)
+   - **Username**: must end in `bot` (e.g. `teleclaude_bot`)
+3. BotFather gives you a **bot token** that looks like:
+   ```
+   123456789:AAFxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   ```
+4. Message **[@userinfobot](https://t.me/userinfobot)** to get your **numeric Telegram user ID**.
+
+> Keep your bot token secret — anyone with it can control your bot.
+
+---
+
+## Step 2 — Install & Configure
+
+```bash
+# Clone the repo
+git clone https://github.com/your-username/TeleClaude.git
+cd TeleClaude
+
+# Copy the example config and fill in your values
+cp .env.example .env
+```
+
+Open `.env` and set:
+
+```env
+TELEGRAM_BOT_TOKEN=123456789:AAFxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+AUTHORIZED_USERS=123456789
+```
+
+For multiple authorized users, separate IDs with commas: `AUTHORIZED_USERS=111,222,333`
+
+```bash
+# Install dependencies
+uv sync
+```
+
+---
+
+## Step 3 — Run the Bot
+
+The bot **must run inside a tmux session** so it can create and manage panes.
+
+```bash
+# Start a new tmux session
+tmux new-session -s teleclaude
+
+# Run the bot (inside that session)
+make run
+```
+
+Detach from the session with `Ctrl+B D` — the bot keeps running in the background.
+
+---
+
+## Usage
+
+### Opening Claude in a project
+
+```
+/new fix the login bug
+```
+Opens Claude in your home directory (`~`) with that task.
+
+```
+/new ~/code/myapp refactor the auth module
+```
+Opens Claude in `~/code/myapp` with that task.
+
+```
+/new /Users/david/work/api add rate limiting
+```
+Absolute paths work too.
+
+### All Commands
+
+| Command | What it does |
+|---|---|
+| `/start` | Show available commands |
+| `/new <task>` | Open Claude in `~` with the given task |
+| `/new /path/to/project <task>` | Open Claude in a specific folder with the given task |
+| `/status` | List all active Claude panes (id, title, directory) |
+| `/list` | Short list of active panes |
+| `/capture <id\|name>` | Show the last ~50 lines of output from a pane |
+| `/continue` | Send `continue` to all active Claude panes |
+| `/continue <id\|name>` | Send `continue` to a specific pane |
+| `/kill <id\|name>` | Kill a pane |
+
+### Identifying panes
+
+- **By ID**: use the tmux pane ID, e.g. `%3` → `/capture %3`
+- **By name**: case-insensitive substring match on the pane title → `/capture refactor`
+
+---
 
 ## How It Works
 
-TeleClaude runs as a bot process inside a tmux session. When you send a command from Telegram, the bot uses `tmux` subprocess calls to:
-
-1. **Detect** panes where the running command is `claude`
-2. **Create** new panes in any folder you specify, launch `claude`, and send your task as a prompt
-3. **Capture** output, send `continue`, or kill panes — all from your phone
+TeleClaude sits in its own tmux pane and uses subprocess calls to drive tmux:
 
 ```
 Your phone (Telegram)
        │
        ▼
-   TeleClaude bot  ──── tmux split-window -c ~/code/myproject
-   (runs in tmux)  ──── tmux send-keys "fix the auth bug" Enter
-                   ──── tmux capture-pane -pt %3
+  TeleClaude bot  ──── tmux split-window -c ~/code/myproject
+  (runs in tmux)  ──── tmux send-keys "fix the auth bug" Enter
+                  ──── tmux capture-pane -pt %3
 ```
 
-The bot and your project folders are completely independent. TeleClaude just lives in its own folder and talks to tmux — it does not need to be inside your project.
+It does not need to live inside your project folders — it just talks to tmux.
 
-## Prerequisites
+---
 
-- macOS with [tmux](https://github.com/tmux/tmux) installed
-- [Claude CLI](https://claude.ai/download) available as `claude` on PATH
-- [uv](https://github.com/astral-sh/uv) installed
-- A Telegram bot token (see below)
-- Your Telegram user ID (use [@userinfobot](https://t.me/userinfobot))
+## License
 
-## Creating a Telegram Bot with BotFather
-
-1. Open Telegram and search for **@BotFather** or open [t.me/BotFather](https://t.me/BotFather).
-2. Send `/start` to begin.
-3. Send `/newbot` — BotFather will ask for:
-   - **Name**: a display name (e.g. `TeleClaude`)
-   - **Username**: must end in `bot` (e.g. `teleclaude_bot`)
-4. BotFather replies with your **bot token** — a string like:
-   ```
-   123456789:AAFxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-   ```
-5. Copy that token into your `.env` file:
-   ```
-   TELEGRAM_BOT_TOKEN=123456789:AAFxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-   ```
-6. To get your **Telegram user ID**, message [@userinfobot](https://t.me/userinfobot) — it replies with your numeric ID. Add it to `.env`:
-   ```
-   AUTHORIZED_USERS=123456789
-   ```
-   For multiple users, separate with commas: `AUTHORIZED_USERS=111,222,333`
-
-> **Security**: keep your bot token secret. Anyone with the token can control your bot.
-
-## Setup
-
-```bash
-# 1. Enter the TeleClaude directory (wherever you cloned it)
-cd ~/code/TeleClaude
-
-# 2. Create .env from template
-cp .env.example .env
-# Edit .env — fill in TELEGRAM_BOT_TOKEN and AUTHORIZED_USERS
-
-# 3. Install dependencies
-uv sync
-
-# 4. Start a tmux session and run the bot inside it
-tmux new-session -s teleclaude
-make run
-```
-
-The bot now runs in a dedicated tmux pane. You can detach from it (`Ctrl+B D`) and it keeps running in the background.
-
-## Starting Claude in Your Projects
-
-When you use `/new`, you tell the bot **which folder** to open Claude in. The bot lives in `~/code/TeleClaude` but Claude will open wherever you point it:
-
-```
-# Open Claude in your home directory (default)
-/new fix the login bug
-
-# Open Claude in a specific project
-/new ~/code/myapp refactor the auth module
-
-# Open Claude in any absolute path
-/new /Users/david/work/api-service add rate limiting
-```
-
-The bot creates a new tmux pane, `cd`s into that directory, launches `claude`, and sends your task as the opening prompt.
-
-## Telegram Commands
-
-| Command | Description |
-|---|---|
-| `/start` | Show available commands |
-| `/new <task>` | Open Claude in `~` and send the task |
-| `/new /path/to/project <task>` | Open Claude in a specific folder and send the task |
-| `/continue` | Send `continue` to all active Claude panes |
-| `/continue <id\|name>` | Send `continue` to a specific pane |
-| `/status` | Detailed list of all Claude panes (id, title, directory) |
-| `/list` | Short list of Claude panes |
-| `/capture <id\|name>` | Show last ~50 lines of output from a pane |
-| `/kill <id\|name>` | Kill a Claude pane |
-
-### Examples
-
-```
-/new ~/code/myapp refactor the auth module to use JWT
-/new ~/code/api fix the rate limiting bug
-/status
-/capture %3
-/capture refactor
-/kill %3
-/kill refactor
-/continue
-/continue %3
-/continue refactor
-```
-
-### Pane matching
-
-- If the argument starts with `%` it is treated as an exact pane ID (e.g. `%3`).
-- Otherwise, a case-insensitive substring match is performed against pane titles.
-
-## Important Notes
-
-- The bot **must run inside an active tmux session** to create and manage panes.
-- The `claude` CLI must be available on PATH.
-- Only users listed in `AUTHORIZED_USERS` can issue commands; all others are silently ignored.
-- Panes are automatically named using the first ~5 words of the task.
-- If no path is given to `/new`, Claude opens in your home directory (`~`).
+MIT License — see [LICENSE](LICENSE).
